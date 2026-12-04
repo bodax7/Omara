@@ -183,7 +183,7 @@
     const covers = al.map((a) => (a.opening ? 'رصيد سابق' : a.levy_item_id ? levyTitle(a.levy_item_id) : L.monthName(a.month)) + ' — ' + L.money(a.amount));
     const rest = L.r2(p.amount - L.sum(al, (a) => a.amount));
     if (rest > 0.001) covers.push('رصيد مقدّم — ' + L.money(rest));
-    return { building: S.db.settings.building_name, receiptNo: p.receipt_no, date: C.fmtDate(p.paid_on), unit: u.name, floor: L.floorName(S.ix, u),
+    return { building: S.db.settings.building_name, receiptNo: p.receipt_no, date: C.fmtDate(p.paid_on), unit: u.name, floor: u.name.includes(L.floorName(S.ix, u)) ? '' : L.floorName(S.ix, u),
       person: p.payer_name || c.name, amount: L.money(p.amount), currency: C.cur(), covers, method: METHOD[p.method] || '',
       holder: p.holder_id ? holderName(p.holder_id) : '', by: memberName(p.created_by), footer: S.db.settings.receipt_footer, cancelled: !!p.cancelled_at,
       phone: c.phone, name: c.name, coversShort: al.map((a) => (a.opening ? 'رصيد سابق' : a.levy_item_id ? levyTitle(a.levy_item_id) : L.monthName(a.month))) };

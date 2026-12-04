@@ -256,7 +256,7 @@
         if (!us.length) continue;
         body += `<div class="floor"><h3>${esc(f.name)}</h3><div class="units">` + us.map((u) => {
           const s = sum(u);
-          return `<div class="unit ${s.status}" onclick="location.hash='#/unit/${u.id}'"><b>${esc(u.name)}</b><span>${esc(PILL[s.status])}</span></div>`;
+          return `<div class="unit ${s.status}" onclick="location.hash='#/unit/${u.id}'"><b>${esc(L.shortName(S.ix, u))}</b>${(u.owner_name || u.tenant_name) ? `<em>${esc(u.owner_name || u.tenant_name)}</em>` : ''}<span>${esc(PILL[s.status])}</span></div>`;
         }).join('') + '</div></div>';
       }
     }
@@ -265,7 +265,7 @@
   }
   function unitLi(u, s) {
     const c = L.unitContact(u);
-    return `<li onclick="location.hash='#/unit/${u.id}'"><i class="dot ${s.status}"></i><div class="t"><b>${esc(u.name)} <span class="tag">${esc(L.floorName(S.ix, u))}</span></b>
+    return `<li onclick="location.hash='#/unit/${u.id}'"><i class="dot ${s.status}"></i><div class="t"><b>${esc(L.shortName(S.ix, u))} <span class="tag">${esc(L.floorName(S.ix, u))}</span></b>
       <span>${esc(c.name || 'بدون اسم')}${s.overdue > 0 ? ' • متأخر ' + L.money(s.overdue) : ''}</span></div><span class="pill ${s.status}">${PILL[s.status]}</span></li>`;
   }
   let searchTimer = null;

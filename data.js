@@ -227,10 +227,10 @@
     d.units.push({ id: ++uid, floor_id: 1, name: 'المصنع', kind: 'factory', owner_name: 'شركة النور للصناعات', owner_phone: '01000000001', contact: 'owner', opening_balance: 0, view_token: 'demo' + uid, active: true, sort: 0 });
     const names = ['محمد أحمد', 'محمود علي', 'أحمد سمير', 'خالد حسن', 'سيد إبراهيم', 'مصطفى كمال', 'عمرو فتحي', 'ياسر عادل'];
     for (let f = 1; f <= 11; f++) {
-      d.floors.push({ id: f + 1, name: 'الدور ' + f, sort: f, active: true });
+      d.floors.push({ id: f + 1, name: root.Logic.floorOrdinal(f), sort: f, active: true });
       for (let j = 1; j <= 8; j++) {
         n++; uid++;
-        d.units.push({ id: uid, floor_id: f + 1, name: 'شقة ' + n, kind: 'apartment', owner_name: names[(n + f) % 8], owner_phone: '010' + String(10000000 + n * 7919).slice(0, 8),
+        d.units.push({ id: uid, floor_id: f + 1, name: root.Logic.floorOrdinal(f) + ' نموذج ' + j, kind: 'apartment', owner_name: names[(n + f) % 8], owner_phone: '010' + String(10000000 + n * 7919).slice(0, 8),
           contact: 'owner', opening_balance: n % 13 === 0 ? 450 : 0, view_token: 'demo' + uid, active: true, sort: n });
         d.unit_status.push({ id: d.unit_status.length + 1, unit_id: uid, status: n % 5 === 0 ? 'nonresident' : 'resident', from_month: start });
       }

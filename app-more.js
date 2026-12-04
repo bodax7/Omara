@@ -102,14 +102,14 @@
         const us = (S.db.units || []).filter((u) => u.floor_id === f.id).sort((a, b) => a.sort - b.sort);
         return `<div class="card"><div class="row between"><h2 style="margin:0">${esc(f.name)}${f.active === false ? ' <span class="pill gray">مخفي</span>' : ''}</h2>
           <div class="btns" style="margin:0"><button class="btn sec small" onclick="App.addUnitsSheet(${f.id})">+ وحدات</button><button class="btn ghost small" onclick="App.renameFloorSheet(${f.id})">✏️</button></div></div>
-          <ul class="list">${us.map((u) => `<li onclick="location.hash='#/unit-edit/${u.id}'"><div class="t"><b>${esc(u.name)} <span class="tag">${KIND[u.kind]}</span>${u.active === false ? ' <span class="pill gray">موقوفة</span>' : ''}</b>
+          <ul class="list">${us.map((u) => `<li onclick="location.hash='#/unit-edit/${u.id}'"><div class="t"><b>${esc(L.shortName(S.ix, u))} <span class="tag">${KIND[u.kind]}</span>${u.active === false ? ' <span class="pill gray">موقوفة</span>' : ''}</b>
             <span>${esc(L.unitContact(u).name || 'بدون اسم')}</span></div><span class="chev"></span></li>`).join('') || '<div class="empty">مفيش وحدات</div>'}</ul></div>`;
       }).join('')}`;
     return { title: 'الأدوار والوحدات', back: true, body };
   }
   function addFloorSheet() {
     const n = (S.db.floors || []).length;
-    sheet(`<h2>دور جديد</h2><label class="f"><span>اسم الدور</span><input id="fl-name" type="text" value="الدور ${n}"></label>
+    sheet(`<h2>دور جديد</h2><label class="f"><span>اسم الدور</span><input id="fl-name" type="text" value="${esc(L.floorOrdinal(n))}"></label>
       <div class="two"><label class="f"><span>عدد الوحدات</span><input id="fl-count" type="number" value="8"></label>
       <label class="f"><span>نوعها</span><select id="fl-kind">${Object.entries(KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
       <div class="btns"><button class="btn" onclick="App.addFloor()">إضافة</button><button class="btn ghost" onclick="App.closeSheet()">رجوع</button></div>`);
@@ -135,15 +135,20 @@
       closeSheet(); await refreshPage('اتضافت ✓');
     });
   }
-  /** New units get the next free number ("شقة 89" …) and start as resident from the current month. */
+  /** Apartments are numbered per floor: "الدور الأول نموذج 1" … ; other units get the next free number ("محل 3"). */
   async function createUnits(floorId, count, kind, name) {
     if (!count) return;
-    const label = { apartment: 'شقة', factory: 'مصنع', shop: 'محل', other: 'وحدة' }[kind] || 'وحدة';
-    const used = (S.db.units || []).filter((u) => u.kind === kind).map((u) => parseInt(String(u.name).replace(/\D/g, ''), 10) || 0);
-    let next = used.length ? Math.max(...used) + 1 : 1;
+    const floor = (S.db.floors || []).find((f) => f.id === floorId) || { name: '' };
+    const label = { apartment: 'نموذج', factory: 'مصنع', shop: 'محل', other: 'وحدة' }[kind] || 'وحدة';
+    const num = (u) => parseInt(String(u.name).replace(/^.*\D/, ''), 10) || 0;
+    const peers = (S.db.units || []).filter((u) => u.kind === kind && (kind !== 'apartment' || u.floor_id === floorId));
+    let next = peers.length ? Math.max(...peers.map(num)) + 1 : 1;
     const maxSort = (S.db.units || []).reduce((m, u) => Math.max(m, u.sort || 0), 0);
     const rows = [];
-    for (let i = 0; i < count; i++) rows.push({ floor_id: floorId, name: count === 1 && name ? name : label + ' ' + (next++), kind, sort: maxSort + i + 1, active: true, opening_balance: 0, contact: 'owner' });
+    for (let i = 0; i < count; i++) {
+      const auto = kind === 'apartment' ? (floor.name + ' ' + label + ' ' + (next++)).trim() : label + ' ' + (next++);
+      rows.push({ floor_id: floorId, name: count === 1 && name ? name : auto, kind, sort: maxSort + i + 1, active: true, opening_balance: 0, contact: 'owner' });
+    }
     const made = await D.backend.insertMany('units', rows);
     const st = made.filter((u) => u.kind === 'apartment').map((u) => ({ unit_id: u.id, status: 'resident', from_month: C.currentMonth() }));
     if (st.length) await D.backend.insertMany('unit_status', st);
@@ -155,7 +160,19 @@
       <div class="btns"><button class="btn" onclick="App.renameFloor(${id})">حفظ</button>
       <button class="btn ghost" onclick="App.toggleFloor(${id})">${f.active === false ? 'إظهار' : 'إخفاء'} الدور</button></div>`);
   }
-  async function renameFloor(id) { await act(async () => { await D.backend.update('floors', id, { name: val('fl-rename'), sort: num('fl-sort') }); closeSheet(); await refreshPage('اتحفظ ✓'); }); }
+  async function renameFloor(id) {
+    await act(async () => {
+      const f = S.db.floors.find((x) => x.id === id), name = val('fl-rename');
+      if (!name) throw new Error('اكتب اسم الدور');
+      await D.backend.update('floors', id, { name, sort: num('fl-sort') });
+      if (name !== f.name) {
+        for (const u of (S.db.units || []).filter((x) => x.floor_id === id && x.name.startsWith(f.name + ' '))) {
+          await D.backend.update('units', u.id, { name: name + u.name.slice(f.name.length) });
+        }
+      }
+      closeSheet(); await refreshPage('اتحفظ ✓');
+    });
+  }
   async function toggleFloor(id) { const f = S.db.floors.find((x) => x.id === id); await act(async () => { await D.backend.update('floors', id, { active: f.active === false }); closeSheet(); await refreshPage(); }); }
 
   // ------------------------------------------------------------------ one unit (owner)
@@ -235,7 +252,7 @@
       <label class="f"><span>الطريقة</span><select id="lv-mode"><option value="each">نفس المبلغ على كل وحدة</option><option value="equal">المبلغ ده إجمالي يتقسم بالتساوي</option></select></label>
       <label class="f"><span>على مين</span><select id="lv-who" onchange="document.getElementById('lv-pick').style.display=this.value==='pick'?'block':'none'">
         <option value="all">كل الوحدات</option><option value="apartment">الشقق بس</option><option value="resident">الشقق المقيمة بس</option><option value="pick">أختار بنفسي</option></select></label>
-      <div id="lv-pick" style="display:none;max-height:260px;overflow:auto">${units.map((u) => `<label class="check"><input type="checkbox" class="lv-u" value="${u.id}"><span>${esc(u.name)} <span class="muted">${esc(L.floorName(S.ix, u))}</span></span></label>`).join('')}</div>
+      <div id="lv-pick" style="display:none;max-height:260px;overflow:auto">${units.map((u) => `<label class="check"><input type="checkbox" class="lv-u" value="${u.id}"><span>${esc(L.shortName(S.ix, u))} <span class="muted">${esc(L.floorName(S.ix, u))}</span></span></label>`).join('')}</div>
       <label class="f"><span>ملاحظة</span><input id="lv-note" type="text"></label>
       <button class="btn block" onclick="App.saveLevy()">إضافة المبلغ</button></div>
       <div class="card"><h2>المبالغ السابقة</h2><ul class="list">${levies.map((l) => {

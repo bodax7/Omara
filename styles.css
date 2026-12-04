@@ -84,6 +84,7 @@ nav.tabs a.on { color: var(--brand); font-weight: bold; background: #eaf1f8; }
 .unit { background: #fff; border-radius: 12px; padding: 10px 6px; text-align: center; box-shadow: var(--shadow); cursor: pointer; border-top: 4px solid var(--line); }
 .unit.paid { border-color: var(--ok); } .unit.late { border-color: var(--bad); } .unit.partial, .unit.due { border-color: var(--warn); } .unit.ahead { border-color: var(--ahead); }
 .unit b { display: block; font-size: 14px; } .unit span { font-size: 11px; color: var(--muted); }
+.unit em { display: block; font-style: normal; font-size: 12px; color: var(--ink); margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 0 0 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 4px; }
 

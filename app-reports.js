@@ -56,7 +56,7 @@
     const groups = { unpaid: [rep.unpaid, 'لسه مدفعتش'], paid: [rep.paid, 'دفعت'], late: [rep.late, 'متأخرة من شهور قبل كده'], ahead: [rep.ahead, 'دافعة مقدّم'] };
     const all = (list) => ({
       columns: ['الوحدة', 'الدور', 'الاسم', 'صيانة الشهر', 'اتدفع', 'متأخر قبل كده', 'الحالة'], numeric: [3, 4, 5],
-      rows: list.map((r) => [r.unit.name, r.floor, L.unitContact(r.unit).name, r.due, r.paid, r.overdue, PILL[r.status] + (r.ahead.length ? ' (لحد ' + L.monthName(r.ahead[r.ahead.length - 1]) + ')' : '')]),
+      rows: list.map((r) => [L.shortName(S.ix, r.unit), r.floor, L.unitContact(r.unit).name, r.due, r.paid, r.overdue, PILL[r.status] + (r.ahead.length ? ' (لحد ' + L.monthName(r.ahead[r.ahead.length - 1]) + ')' : '')]),
       links: list.map((r) => '#/unit/' + r.unit.id),
     });
     const spec = { title: 'حالة صيانة ' + L.monthName(m), subtitle: sub(), file: 'حالة ' + L.monthName(m), sheetPerSection: true,
@@ -83,7 +83,7 @@
     const list = L.arrearsList(S.ix, m);
     const spec = { title: 'المتأخرين حتى ' + L.monthName(m), subtitle: sub(), file: 'المتأخرين ' + L.monthName(m), sections: [{
       columns: ['الوحدة', 'الدور', 'الاسم', 'الموبايل', 'المتأخر', 'عن'], numeric: [4],
-      rows: list.map((r) => { const c = L.unitContact(r.unit); return [r.unit.name, r.floor, c.name, c.phone, r.overdue,
+      rows: list.map((r) => { const c = L.unitContact(r.unit); return [L.shortName(S.ix, r.unit), r.floor, c.name, c.phone, r.overdue,
         r.charges.filter((x) => x.month < m && x.remaining > 0).map((x) => x.label.replace('صيانة ', '')).join('، ')]; }),
       totals: ['الإجمالي', '', list.length + ' وحدة', '', L.sum(list, (r) => r.overdue), ''],
       links: list.map((r) => '#/unit/' + r.unit.id),

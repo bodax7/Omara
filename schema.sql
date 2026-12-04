@@ -437,6 +437,12 @@ begin
   end if;
 end $$;
 
+-- ---------------------------------------------------------------- floor names in words, apartments numbered per floor
+create or replace function floor_ordinal(n int) returns text language sql immutable as $$
+  select 'الدور ' || coalesce((array['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر',
+    'الحادي عشر','الثاني عشر','الثالث عشر','الرابع عشر','الخامس عشر','السادس عشر','السابع عشر','الثامن عشر','التاسع عشر','العشرون'])[n], n::text)
+$$;
+
 -- ---------------------------------------------------------------- first-time content (only if empty)
 do $$
 declare f bigint; i int; j int; n int := 0;
@@ -445,10 +451,10 @@ begin
     insert into floors (name, sort) values ('دور الميزانين', 0) returning id into f;
     insert into units (floor_id, name, kind, sort) values (f, 'المصنع', 'factory', 0);
     for i in 1..11 loop
-      insert into floors (name, sort) values ('الدور ' || i, i) returning id into f;
+      insert into floors (name, sort) values (floor_ordinal(i), i) returning id into f;
       for j in 1..8 loop
         n := n + 1;
-        insert into units (floor_id, name, kind, sort) values (f, 'شقة ' || n, 'apartment', n);
+        insert into units (floor_id, name, kind, sort) values (f, floor_ordinal(i) || ' نموذج ' || j, 'apartment', n);
       end loop;
     end loop;
     insert into unit_status (unit_id, status, from_month)
@@ -475,3 +481,16 @@ begin
       ) as x(cat, item, s) on x.cat = c.name and c.type = case when x.cat = 'إيجار مساحات' then 'income' else 'expense' end;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------- rename the old default names (safe to run again)
+-- "الدور 3" → "الدور الثالث", and "شقة 17" → "الدور الثالث نموذج 1" (numbered inside each floor).
+-- Only names still exactly as first created are touched; anything you renamed yourself stays.
+update floors set name = floor_ordinal(substring(name from '^الدور ([0-9]+)$')::int) where name ~ '^الدور [0-9]+$';
+with r as (
+  select * from (
+    select u.id, u.name, f.name || ' نموذج ' || row_number() over (partition by u.floor_id order by u.sort, u.id) as new_name
+    from units u join floors f on f.id = u.floor_id
+    where u.kind = 'apartment'
+  ) x where x.name ~ '^شقة [0-9]+$'
+)
+update units u set name = r.new_name from r where r.id = u.id;

@@ -230,6 +230,14 @@
   function activeUnits(ix) { return (ix.db.units || []).filter((u) => u.active !== false).sort((a, b) => sortKey(ix, a) - sortKey(ix, b)); }
   function sortKey(ix, u) { const f = ix.floorsById.get(u.floor_id); return (f ? f.sort : 0) * 10000 + (u.sort || 0); }
   function floorName(ix, u) { const f = ix.floorsById.get(u.floor_id); return f ? f.name : ''; }
+  /** The unit's name without its floor ("الدور الأول نموذج 1" → "نموذج 1"), for places where the floor is already shown. */
+  function shortName(ix, u) {
+    const f = floorName(ix, u);
+    return f && u.name.startsWith(f + ' ') ? u.name.slice(f.length + 1) : u.name;
+  }
+  const ORD = ['', 'الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر',
+    'الثالث عشر', 'الرابع عشر', 'الخامس عشر', 'السادس عشر', 'السابع عشر', 'الثامن عشر', 'التاسع عشر', 'العشرون'];
+  function floorOrdinal(n) { return 'الدور ' + (ORD[n] || n); }
 
   // ------------------------------------------------------------------ the building's money
   /** Money with each holder: payments received + income − expenses ± transfers. */
@@ -340,6 +348,6 @@
 
   const Logic = { r2, sum, monthOf, addMonths, monthsBetween, todayMonth, monthName, index, statusFor, monthlyDue, charges, paidMap,
     unitSummary, suggestAllocation, allocationChoices, unitStatement, monthReport, arrearsList, holderBalances, buildingStatement,
-    dashboard, splitLevy, recurringDue, nextReceiptNo, receiptsPending, unitContact, waPhone, money, activeUnits, floorName, levyTitle, AR_MONTHS };
+    dashboard, splitLevy, recurringDue, nextReceiptNo, receiptsPending, unitContact, waPhone, money, activeUnits, floorName, shortName, floorOrdinal, levyTitle, AR_MONTHS };
   if (typeof module !== 'undefined' && module.exports) module.exports = Logic; else root.Logic = Logic;
 })(typeof self !== 'undefined' ? self : this);
