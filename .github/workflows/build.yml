@@ -34,6 +34,10 @@ jobs:
           OWNER=$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')
           export PAGES_URL="https://$OWNER.github.io/${GITHUB_REPOSITORY#*/}/"
           echo "PAGES_URL=$PAGES_URL" >> "$GITHUB_ENV"
+          # Keep only https://xxxx.supabase.co (people often copy it with /rest/v1/ or a trailing slash).
+          export SUPABASE_URL=$(echo "$SUPABASE_URL" | tr -d '[:space:]' | sed -E 's#(https?://[^/]+).*#\1#')
+          export SUPABASE_ANON_KEY=$(echo "$SUPABASE_ANON_KEY" | tr -d '[:space:]')
+          echo "Supabase: $SUPABASE_URL"
           # Never ship the secret key inside the app or the public page.
           ROLE=$(echo "$SUPABASE_ANON_KEY" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | grep -o '"role":"[a-z_]*"' || true)
           if echo "$SUPABASE_ANON_KEY" | grep -q '^sb_secret_' || echo "$ROLE" | grep -q service_role; then
