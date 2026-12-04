@@ -413,6 +413,13 @@ create policy p_owner_upd on members for update to authenticated using (is_owner
 create policy p_owner_upd on categories for update to authenticated using (is_owner()) with check (is_owner());
 -- No delete policy on any table: nothing is ever deleted.
 
+-- Newer Supabase projects don't open new tables to the app automatically, so open them here.
+-- Row level security above still decides who sees and changes what; nothing can be deleted.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+revoke delete on all tables in schema public from anon, authenticated;
+revoke all on all tables in schema public from anon;
 grant execute on function resident_view(text) to anon, authenticated;
 grant execute on function record_payment(jsonb, jsonb) to authenticated;
 grant execute on function is_member() to authenticated;

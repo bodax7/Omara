@@ -1,0 +1,138 @@
+name: بناء التطبيق وصفحة السكان
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HAS_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # All files sit flat in the repository (easy to upload from a phone); here they are put in an Android project.
+      - name: Assemble the project
+        run: |
+          set -e
+          export VERSION=$(grep -m1 'versionName' app.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          OWNER=$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')
+          export PAGES_URL="https://$OWNER.github.io/${GITHUB_REPOSITORY#*/}/"
+          echo "PAGES_URL=$PAGES_URL" >> "$GITHUB_ENV"
+          # Never ship the secret key inside the app or the public page.
+          ROLE=$(echo "$SUPABASE_ANON_KEY" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | grep -o '"role":"[a-z_]*"' || true)
+          if echo "$SUPABASE_ANON_KEY" | grep -q '^sb_secret_' || echo "$ROLE" | grep -q service_role; then
+            echo "::error::المفتاح اللي في SUPABASE_ANON_KEY هو المفتاح السري. حط المفتاح العام (publishable أو anon) مكانه، والغي السري من Supabase."
+            exit 1
+          fi
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::warning::المتغيرات SUPABASE_URL و SUPABASE_ANON_KEY مش متحطوطة — التطبيق هيطلب البيانات أول مرة يتفتح."
+          fi
+          WEB="index.html view.html view.js styles.css logic.js data.js export.js app.js app-money.js app-reports.js app-more.js lib-supabase.js lib-xlsx.js lib-html2pdf.js"
+          A=proj/app/src/main
+          mkdir -p $A/java/com/emara/app $A/assets/www $A/res/xml $A/res/mipmap-anydpi-v26 $A/res/drawable site
+          cp MainActivity.kt $A/java/com/emara/app/
+          cp AndroidManifest.xml $A/
+          cp file_paths.xml $A/res/xml/
+          cp ic_launcher.xml $A/res/mipmap-anydpi-v26/
+          cp ic_launcher_bg.xml ic_launcher_fg.xml $A/res/drawable/
+          cp app.gradle.kts proj/app/build.gradle.kts
+          cp $WEB $A/assets/www/
+          node -e 'process.stdout.write("window.APP_CONFIG = " + JSON.stringify({supabaseUrl: process.env.SUPABASE_URL || "", supabaseKey: process.env.SUPABASE_ANON_KEY || "", pagesUrl: process.env.PAGES_URL, version: process.env.VERSION}) + ";\n")' > $A/assets/www/config.js
+          # Residents' page only — the editors' app is not put on the website.
+          cp view.html view.js styles.css logic.js data.js export.js lib-supabase.js lib-xlsx.js lib-html2pdf.js site/
+          cp $A/assets/www/config.js site/
+          printf '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>اتحاد العمارة</title><p style="font-family:sans-serif;text-align:center;margin-top:30vh" dir="rtl">اطلب لينك وحدتك من مسؤول العمارة.</p>' > site/index.html
+          cat > proj/settings.gradle.kts <<'G'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "Emara"
+          include(":app")
+          G
+          cat > proj/build.gradle.kts <<'G'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+          }
+          G
+          printf 'org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.nonTransitiveRClass=true\n' > proj/gradle.properties
+          sed -i 's/^          //' proj/settings.gradle.kts proj/build.gradle.kts
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      # The same permanent key as before, from the repository secrets, so every new APK installs over the old one.
+      - name: Prepare signing key
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            gradle -p proj --stacktrace assembleRelease
+            cp proj/app/build/outputs/apk/release/*.apk "Emara-$VERSION.apk"
+          else
+            echo "::warning::مفيش مفتاح توقيع — هتطلع نسخة تجربة بس."
+            gradle -p proj --stacktrace assembleDebug
+            cp proj/app/build/outputs/apk/debug/*.apk "Emara-$VERSION-debug.apk"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Emara-apk
+          path: Emara-*.apk
+
+      - name: Publish to Releases
+        if: env.HAS_KEYSTORE == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}-build${{ github.run_number }}
+          name: اتحاد العمارة ${{ env.VERSION }} (build ${{ github.run_number }})
+          body: نزّل الملف وثبّته فوق النسخة القديمة — بياناتك أونلاين ومش هتضيع.
+          files: Emara-${{ env.VERSION }}.apk
+          make_latest: true
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+        continue-on-error: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish residents' page
+        id: deployment
+        uses: actions/deploy-pages@v4
