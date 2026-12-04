@@ -130,9 +130,18 @@ jobs:
         with:
           enablement: true
         continue-on-error: true
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
+
+  # The residents' page is published in its own job (the way GitHub recommends), after the APK is ready.
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Publish residents' page
         id: deployment
         uses: actions/deploy-pages@v4
