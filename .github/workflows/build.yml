@@ -34,6 +34,12 @@ jobs:
           OWNER=$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')
           export PAGES_URL="https://$OWNER.github.io/${GITHUB_REPOSITORY#*/}/"
           echo "PAGES_URL=$PAGES_URL" >> "$GITHUB_ENV"
+          # Never ship the secret key inside the app or the public page.
+          ROLE=$(echo "$SUPABASE_ANON_KEY" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | grep -o '"role":"[a-z_]*"' || true)
+          if echo "$SUPABASE_ANON_KEY" | grep -q '^sb_secret_' || echo "$ROLE" | grep -q service_role; then
+            echo "::error::المفتاح اللي في SUPABASE_ANON_KEY هو المفتاح السري. حط المفتاح العام (publishable أو anon) مكانه، والغي السري من Supabase."
+            exit 1
+          fi
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::warning::المتغيرات SUPABASE_URL و SUPABASE_ANON_KEY مش متحطوطة — التطبيق هيطلب البيانات أول مرة يتفتح."
           fi
