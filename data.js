@@ -13,7 +13,8 @@
 
   function builtConfig() {
     const c = root.APP_CONFIG || {};
-    return c.supabaseUrl && c.supabaseKey ? { url: c.supabaseUrl, key: c.supabaseKey } : null;
+    const url = String(c.supabaseUrl || '').trim().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+    return url && c.supabaseKey ? { url, key: String(c.supabaseKey).trim() } : null;
   }
   function savedConfig() {
     try { return JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { return null; }
@@ -43,7 +44,8 @@
     api.signOut = async () => { await sb.auth.signOut(); api.user = null; api.me = null; };
     api.loadMe = async () => {
       if (!api.user) return null;
-      const { data } = await sb.from('members').select('*').eq('user_id', api.user.id).maybeSingle();
+      const { data, error } = await sb.from('members').select('*').eq('user_id', api.user.id).maybeSingle();
+      if (error) throw new Error('مقدرتش أقرا الصلاحيات من قاعدة البيانات (' + error.message + '). شغّل ملف schema.sql تاني في Supabase.');
       api.me = data; return data;
     };
 
