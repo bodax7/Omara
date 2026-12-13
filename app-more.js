@@ -23,6 +23,7 @@
       ['#/more/categories', '🏷️', 'تصنيفات وبنود المصروفات والإيرادات', 'إضافة وتعديل'],
       o && ['#/more/recurring', '🗓️', 'المصروفات الثابتة الشهرية', 'البواب، الأسانسير… بتتسجّل بتأكيد منك'],
       o && ['#/more/members', '👥', 'المسؤولين والصلاحيات', 'مين يقدر يسجّل'],
+      root.AndroidBridge && root.AndroidBridge.getWaApps ? ['#/more/whatsapp', '💬', 'الواتساب اللي بيبعت', 'تختار تبعت من واتساب ولا واتساب بيزنس'] : null,
       root.AndroidBridge && root.AndroidBridge.setLock ? ['#/more/lock', '🔒', 'قفل التطبيق', 'ببصمة أو رمز الموبايل'] : null,
       o && ['#/more/backup', '💾', 'نسخة احتياطية', 'ملف كامل بكل البيانات'],
       ['#/report/audit', '🕓', 'سجل التعديلات', 'مين عمل إيه وإمتى'],
@@ -389,6 +390,23 @@
   }
   function setLock(on) { if (root.AndroidBridge && root.AndroidBridge.setLock) { root.AndroidBridge.setLock(!!on); toast(on ? 'القفل اشتغل' : 'القفل اتلغى'); } }
 
+  function pageWhatsApp() {
+    const B = root.AndroidBridge;
+    let info = { whatsapp: false, business: false, choice: 'ask' };
+    try { info = JSON.parse(B.getWaApps()); } catch (e) { /* keep defaults */ }
+    const opts = [
+      ['ask', 'اسألني كل مرة', 'قبل كل رسالة تختار تبعت من أنهي واحد', true],
+      ['whatsapp', 'واتساب', info.whatsapp ? 'كل الرسايل تطلع منه على طول' : 'مش متثبّت على الموبايل', info.whatsapp],
+      ['business', 'واتساب بيزنس', info.business ? 'كل الرسايل تطلع منه على طول' : 'مش متثبّت على الموبايل', info.business],
+    ];
+    const body = `<div class="card"><p>الإيصالات والتذكيرات تتبعت من أنهي واتساب؟</p>
+      ${opts.map(([k, t, d, ok]) => `<label class="check"><input type="radio" name="wa" value="${k}" ${info.choice === k ? 'checked' : ''} ${ok ? '' : 'disabled'} onchange="App.setWaApp(this.value)">
+        <span><b>${t}</b><br><span class="muted small">${d}</span></span></label>`).join('')}
+      <p class="muted small">الاختيار ده محفوظ على الموبايل ده بس، وكل مسؤول بيختار على موبايله.</p></div>`;
+    return { title: 'الواتساب اللي بيبعت', back: true, body };
+  }
+  function setWaApp(v) { if (root.AndroidBridge && root.AndroidBridge.setWaApp) { root.AndroidBridge.setWaApp(v); toast('اتحفظ ✓'); } }
+
   function pageBackup() {
     if (!isOwner()) return ownerOnly();
     const last = localStorage.getItem('emara.lastBackup');
@@ -423,9 +441,9 @@
   }
 
   const SUB = { building: pageBuilding, fees: pageFees, structure: pageStructure, levies: pageLevies, holders: pageHoldersAdmin, categories: pageCategories,
-    recurring: pageRecurring, members: pageMembers, lock: pageLock, backup: pageBackup };
+    recurring: pageRecurring, members: pageMembers, lock: pageLock, whatsapp: pageWhatsApp, backup: pageBackup };
   Object.assign(P, { more: pageMore, 'unit-edit': pageUnitEdit });
   Object.assign(root.App, { resetDemo, saveBuilding, saveFees, addFloorSheet, addFloor, addUnitsSheet, addUnits, renameFloorSheet, renameFloor, toggleFloor,
     saveUnit, saveStatus, addOverride, cancelOverride, saveLevy, addHolder, toggleHolder, editCatSheet, saveCat, toggleCat, rcCat, addRecurring, toggleRecurring,
-    setRole, setLock, backupNow, backupExcel });
+    setRole, setLock, setWaApp, backupNow, backupExcel });
 })(typeof self !== 'undefined' ? self : this);

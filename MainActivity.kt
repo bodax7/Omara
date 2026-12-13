@@ -40,6 +40,11 @@ import java.io.File
  */
 class MainActivity : AppCompatActivity() {
 
+    private companion object {
+        const val WA = "com.whatsapp"
+        const val WA_BIZ = "com.whatsapp.w4b"
+    }
+
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraUri: Uri? = null
@@ -247,6 +252,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------------------------ WhatsApp: the user picks which one sends
+    private fun chooseWhatsApp(then: (String?) -> Unit) {
+        val hasWa = installed(WA)
+        val hasBiz = installed(WA_BIZ)
+        val choice = prefs.getString("waApp", "ask")
+        when {
+            choice == "whatsapp" && hasWa -> then(WA)
+            choice == "business" && hasBiz -> then(WA_BIZ)
+            hasWa && hasBiz -> {
+                val names = arrayOf("واتساب", "واتساب بيزنس")
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("ابعت من")
+                    .setItems(names) { _, which -> then(if (which == 0) WA else WA_BIZ) }
+                    .setNegativeButton("رجوع", null)
+                    .show()
+            }
+            hasWa -> then(WA)
+            hasBiz -> then(WA_BIZ)
+            else -> then(null)
+        }
+    }
+
+    private fun sendWhatsApp(pkg: String?, phoneIntl: String, text: String, pngB64: String) {
+        if (pngB64.isNotBlank()) {
+            val dir = File(cacheDir, "share").apply { mkdirs() }
+            val f = File(dir, "receipt.png").apply { writeBytes(Base64.decode(pngB64, Base64.DEFAULT)) }
+            if (shareFile(f, "image/png", text, pkg, phoneIntl.ifBlank { null })) return
+            if (shareFile(f, "image/png", text, null, null)) return
+        }
+        val url = "https://wa.me/" + phoneIntl + "?text=" + Uri.encode(text)
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { if (pkg != null) setPackage(pkg) }
+        try {
+            startActivity(i)
+        } catch (_: Exception) {
+            openExternal(url)
+        }
+    }
+
     // ------------------------------------------------------------------ what the web app can call
     inner class Bridge {
         @JavascriptInterface
@@ -264,26 +307,17 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun shareWhatsApp(phoneIntl: String, text: String, pngB64: String) {
-            runOnUiThread {
-                val pkg = when {
-                    installed("com.whatsapp") -> "com.whatsapp"
-                    installed("com.whatsapp.w4b") -> "com.whatsapp.w4b"
-                    else -> null
-                }
-                if (pngB64.isNotBlank()) {
-                    val dir = File(cacheDir, "share").apply { mkdirs() }
-                    val f = File(dir, "receipt.png").apply { writeBytes(Base64.decode(pngB64, Base64.DEFAULT)) }
-                    if (shareFile(f, "image/png", text, pkg, phoneIntl.ifBlank { null })) return@runOnUiThread
-                    if (shareFile(f, "image/png", text, null, null)) return@runOnUiThread
-                }
-                val url = "https://wa.me/" + phoneIntl + "?text=" + Uri.encode(text)
-                val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { if (pkg != null) setPackage(pkg) }
-                try {
-                    startActivity(i)
-                } catch (_: Exception) {
-                    openExternal(url)
-                }
-            }
+            runOnUiThread { chooseWhatsApp { pkg -> sendWhatsApp(pkg, phoneIntl, text, pngB64) } }
+        }
+
+        /** Which WhatsApp sends: "ask" (default), "whatsapp" or "business". */
+        @JavascriptInterface
+        fun getWaApps(): String =
+            "{\"whatsapp\":${installed(WA)},\"business\":${installed(WA_BIZ)},\"choice\":\"${prefs.getString("waApp", "ask")}\"}"
+
+        @JavascriptInterface
+        fun setWaApp(choice: String) {
+            prefs.edit().putString("waApp", if (choice in listOf("ask", "whatsapp", "business")) choice else "ask").apply()
         }
 
         @JavascriptInterface
