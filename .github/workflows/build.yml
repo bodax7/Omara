@@ -4,6 +4,9 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+  # Every 3 days: wake the database so free Supabase never pauses it.
+  schedule:
+    - cron: '17 6 */3 * *'
 
 permissions:
   contents: write
@@ -11,11 +14,44 @@ permissions:
   id-token: write
 
 concurrency:
-  group: build
+  group: ${{ github.event_name == 'schedule' && 'keepalive' || 'build' }}
   cancel-in-progress: true
 
 jobs:
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wake the database
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          URL=$(echo "$SUPABASE_URL" | tr -d '[:space:]' | sed -E 's#(https?://[^/]+).*#\1#')
+          KEY=$(echo "$SUPABASE_ANON_KEY" | tr -d '[:space:]')
+          for i in 1 2 3; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/rest/v1/rpc/resident_view" \
+              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"p_token":"keepalive"}')
+            echo "رد قاعدة البيانات: $CODE"
+            [ "$CODE" = "200" ] && exit 0
+            sleep 60
+          done
+          echo "::error::قاعدة البيانات مش بترد. افتح Supabase واتأكد إن المشروع شغّال (لو متوقف اضغط Restore)."
+          exit 1
+      # GitHub stops scheduled jobs in a repository with no change for 60 days, so leave a small mark once a month.
+      - name: Keep the schedule alive
+        run: |
+          LAST=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - LAST )) -gt $(( 40 * 86400 )) ]; then
+            date -u +%F > .keepalive
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add .keepalive && git commit -m "keep alive" && git push
+          fi
+
   build:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
